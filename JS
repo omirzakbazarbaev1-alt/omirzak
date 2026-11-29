@@ -1,0 +1,320 @@
+JS
+const XP_REWARDS = { E: 20, B: 50, S: 100 };
+
+const RANK_TITLES = [
+  { minLevel: 1, title: 'E-РАНГ // НОВИЧОК' },
+  { minLevel: 3, title: 'D-РАНГ // УЧЕНИК' },
+  { minLevel: 5, title: 'C-РАНГ // ОХОТНИК' },
+  { minLevel: 8, title: 'B-РАНГ // ВЕТЕРАН' },
+  { minLevel: 12, title: 'A-РАНГ // МАСТЕР' },
+  { minLevel: 16, title: 'S-РАНГ // ТЕНЕВОЙ МОНАРХ' }
+];
+
+// Генератор ретро-звуков через Web Audio API (без внешних файлов)
+const SoundFX = {
+  enabled: true,
+  ctx: null,
+  play(type) {
+    if (!this.enabled) return;
+    if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+
+    const now = this.ctx.currentTime;
+    if (type === 'complete') {
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(520, now);
+      osc.frequency.exponentialRampToValueAtTime(880, now + 0.15);
+      gain.gain.setValueAtTime(0.12, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+      osc.start(now);
+      osc.stop(now + 0.18);
+    } else if (type === 'levelup') {
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(440, now);
+      osc.frequency.setValueAtTime(554, now + 0.1);
+      osc.frequency.setValueAtTime(659, now + 0.2);
+      osc.frequency.setValueAtTime(880, now + 0.3);
+      gain.gain.setValueAtTime(0.12, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
+      osc.start(now);
+      osc.stop(now + 0.5);
+    } else if (type === 'add') {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(600, now);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+      osc.start(now);
+      osc.stop(now + 0.08);
+    }
+  }
+};
+
+function getTodayStr() {
+  return new Date().toISOString().split('T')[0];
+}
+
+function loadState() {
+  const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+  if (saved) return saved;
+
+  return {
+    xp: 40,
+    lastActiveDate: getTodayStr(),
+    streak: 1,
+    stats: { CODE: 20, STUDY: 20, TRAIN: 0, DAILY: 0 },
+    quests: [
+      { id: 1, text: 'Сверстать адаптивный компонент на Flexbox/Grid', category: 'CODE', rank: 'B', isDaily: false, completed: false },
+      { id: 2, text: 'Ежедневная тренировка: 10 000 шагов + скакалка', category: 'TRAIN', rank: 'E', isDaily: true, completed: false },
+      { id: 3, text: 'Разобрать работу с localStorage и DOM-событиями', category: 'STUDY', rank: 'B', isDaily: false, completed: true }
+    ]
+  };
+}
+
+let state = loadState();
+let filterMode = 'all';
+let searchQuery = '';
+
+// Проверка смены дня для сброса Daily-квестов
+function checkDailyReset() {
+  const today = getTodayStr();
+  if (state.lastActiveDate !== today) {
+    const yesterday = new Date(Date.now() - 86400000).toISOString().split('T')[0];
+    state.streak = state.lastActiveDate === yesterday ? state.streak + 1 : 1;
+    state.lastActiveDate = today;
+    state.quests.forEach(q => {
+      if (q.isDaily) q.completed = false;
+    });
+    saveState();
+  }
+}
+
+function saveState() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+}
+
+function showToast(msg) {
+  const toast = document.getElementById('toast');
+  toast.textContent = msg;
+  toast.classList.add('show');
+  setTimeout(() => toast.classList.remove('show'), 2800);
+}
+
+function getLevelInfo(xp) {
+  const safeXp = Math.max(0, xp);
+  const level = Math.floor(safeXp / 100) + 1;
+  const currentXp = safeXp % 100;
+  let title = RANK_TITLES[0].title;
+  for (const item of RANK_TITLES) {
+    if (level >= item.minLevel) title = item.title;
+  }
+  return { level, currentXp, title };
+}
+
+function updateDashboard(prevLevel = null) {
+  const { level, currentXp, title } = getLevelInfo(state.xp);
+  document.getElementById('playerLevel').textContent = level;
+  document.getElementById('playerRank').textContent = title;
+  document.getElementById('currentXp').textContent = currentXp;
+  document.getElementById('xpBar').style.width = `${currentXp}%`;
+  document.getElementById('streakCounter').textContent = `СЕРИЯ: ${state.streak} ДН.`;
+
+  // Обновление статов
+  const maxStat = Math.max(100, ...Object.values(state.stats));
+  ['CODE', 'STUDY', 'TRAIN', 'DAILY'].forEach(cat => {
+    const val = state.stats[cat] || 0;
+    document.getElementById(`val-${cat}`).textContent = val;
+    document.getElementById(`stat-${cat}`).style.width = `${Math.min(100, (val / maxStat) * 100)}%`;
+  });
+
+  if (prevLevel !== null && level > prevLevel) {
+    SoundFX.play('levelup');
+    showToast(`⚡ LEVEL UP! ДОСТИГНУТ ${level} УРОВЕНЬ!`);
+  }
+}
+
+function escapeHtml(str) {
+  const div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
+}
+
+function renderQuests() {
+  const list = document.getElementById('questList');
+  list.innerHTML = '';
+
+  const filtered = state.quests.filter(q => {
+    const matchesSearch = q.text.toLowerCase().includes(searchQuery.toLowerCase());
+    if (!matchesSearch) return false;
+    if (filterMode === 'daily') return q.isDaily;
+    if (filterMode === 'active') return !q.completed;
+    if (filterMode === 'completed') return q.completed;
+    return true;
+  });
+
+  const doneCount = state.quests.filter(q => q.completed).length;
+  document.getElementById('completionStats').textContent = `ВЫПОЛНЕНО: ${doneCount} / ${state.quests.length}`;
+
+  if (filtered.length === 0) {
+    list.innerHTML = `<li class="empty-msg">[ СИСТЕМА ]: Квесты не найдены. Добавьте новую задачу выше.</li>`;
+    return;
+  }
+
+  filtered.forEach(quest => {
+    const li = document.createElement('li');
+    li.className = `quest-item rank-${quest.rank} ${quest.completed ? 'completed' : ''}`;
+    li.innerHTML = `
+      <div class="quest-left">
+        <input type="checkbox" class="checkbox-custom" data-id="${quest.id}" ${quest.completed ? 'checked' : ''} />
+        <div class="quest-body">
+          <span class="quest-text" data-id="${quest.id}" title="Двойной клик для редактирования">${escapeHtml(quest.text)}</span>
+          <div class="badges">
+            <span class="badge ${quest.rank}">${quest.rank}-РАНГ</span>
+            ${quest.isDaily ? '<span class="badge daily">DAILY</span>' : ''}
+            <span class="badge cat">[${quest.category}]</span>
+            <span class="badge xp">+${XP_REWARDS[quest.rank]} XP</span>
+          </div>
+        </div>
+      </div>
+      <button class="btn-delete" data-id="${quest.id}" title="Удалить">✕</button>
+    `;
+    list.appendChild(li);
+  });
+}
+
+// Добавление квеста
+document.getElementById('questForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const input = document.getElementById('questInput');
+  const text = input.value.trim();
+  if (!text) return;
+
+  state.quests.unshift({
+    id: Date.now(),
+    text,
+    category: document.getElementById('questCategory').value,
+    rank: document.getElementById('questRank').value,
+    isDaily: document.getElementById('isDailyCheck').checked,
+    completed: false
+  });
+
+  input.value = '';
+  document.getElementById('isDailyCheck').checked = false;
+  SoundFX.play('add');
+  saveState();
+  renderQuests();
+});
+
+// Выполнение и удаление
+document.getElementById('questList').addEventListener('click', e => {
+  const id = Number(e.target.dataset.id);
+  if (!id) return;
+
+  if (e.target.classList.contains('checkbox-custom')) {
+    const quest = state.quests.find(q => q.id === id);
+    if (!quest) return;
+
+    const prevLevel = getLevelInfo(state.xp).level;
+    quest.completed = e.target.checked;
+    const reward = XP_REWARDS[quest.rank] || 20;
+
+    if (quest.completed) {
+      state.xp += reward;
+      state.stats[quest.category] = (state.stats[quest.category] || 0) + reward;
+      SoundFX.play('complete');
+    } else {
+      state.xp = Math.max(0, state.xp - reward);
+      state.stats[quest.category] = Math.max(0, (state.stats[quest.category] || 0) - reward);
+    }
+
+    saveState();
+    updateDashboard(prevLevel);
+    renderQuests();
+  }
+
+  if (e.target.classList.contains('btn-delete')) {
+    state.quests = state.quests.filter(q => q.id !== id);
+    saveState();
+    renderQuests();
+  }
+});
+
+// Редактирование по двойному клику
+document.getElementById('questList').addEventListener('dblclick', e => {
+  if (!e.target.classList.contains('quest-text')) return;
+  const id = Number(e.target.dataset.id);
+  const quest = state.quests.find(q => q.id === id);
+  if (!quest) return;
+
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.className = 'edit-input';
+  input.value = quest.text;
+  e.target.replaceWith(input);
+  input.focus();
+
+  const finishEdit = () => {
+    const newText = input.value.trim();
+    if (newText) quest.text = newText;
+    saveState();
+    renderQuests();
+  };
+
+  input.addEventListener('blur', finishEdit);
+  input.addEventListener('keydown', ev => {
+    if (ev.key === 'Enter') finishEdit();
+    if (ev.key === 'Escape') renderQuests();
+  });
+});
+
+// Фильтры и поиск
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    tab.classList.add('active');
+    filterMode = tab.dataset.filter;
+    renderQuests();
+  });
+});
+
+document.getElementById('searchInput').addEventListener('input', e => {
+  searchQuery = e.target.value;
+  renderQuests();
+});
+
+// Звук и экспорт JSON
+document.getElementById('soundToggle').addEventListener('click', e => {
+  SoundFX.enabled = !SoundFX.enabled;
+  e.target.textContent = SoundFX.enabled ? '🔊 SFX: ON' : '🔇 SFX: OFF';
+});
+
+document.getElementById('exportBtn').addEventListener('click', () => {
+  const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `quest-log-backup-${getTodayStr()}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast('БЭКАП ПРОГРЕССА СКАЧАН');
+});
+
+// Таймер обратного отсчёта до 00:00
+function updateResetTimer() {
+  const now = new Date();
+  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  const diff = midnight - now;
+  const hrs = String(Math.floor(diff / 3600000)).padStart(2, '0');
+  const mins = String(Math.floor((diff % 3600000) / 60000)).padStart(2, '0');
+  const secs = String(Math.floor((diff % 60000) / 1000)).padStart(2, '0');
+  document.getElementById('resetTimer').textContent = `${hrs}:${mins}:${secs}`;
+}
+
+// Инициализация
+checkDailyReset();
+updateDashboard();
+renderQuests();
+updateResetTimer();
+setInterval(updateResetTimer, 1000);

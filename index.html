@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SYSTEM // RPG Quest & Habit Tracker</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-container">
+    <!-- Верхняя системная панель -->
+    <header class="system-header">
+      <div class="title-block">
+        <div class="sys-tag"><span class="pulse-dot"></span> SYSTEM INTERFACE v2.4</div>
+        <h1>QUEST LOG <span class="jp-accent">// 任務システム</span></h1>
+      </div>
+
+      <div class="header-actions">
+        <button id="soundToggle" class="icon-btn" title="Звуковые эффекты">🔊 SFX: ON</button>
+        <button id="exportBtn" class="icon-btn" title="Скачать бэкап прогресса">⬇ JSON</button>
+      </div>
+    </header>
+
+    <!-- Карточка статуса игрока и статов -->
+    <section class="status-grid">
+      <div class="panel player-card">
+        <div class="rank-row">
+          <span class="rank-badge" id="playerRank">E-РАНГ // НОВИЧОК</span>
+          <span class="level-display">LVL <strong id="playerLevel">1</strong></span>
+        </div>
+        <div class="xp-track">
+          <div class="xp-fill" id="xpBar"></div>
+        </div>
+        <div class="xp-meta">
+          <span>ОПЫТ: <strong id="currentXp">0</strong> / 100 XP</span>
+          <span id="streakCounter">СЕРИЯ: 0 ДН.</span>
+        </div>
+      </div>
+
+      <!-- Прокачка характеристик -->
+      <div class="panel stats-card">
+        <div class="panel-label">ХАРАКТЕРИСТИКИ ИГРОКА</div>
+        <div class="stat-bars">
+          <div class="stat-row">
+            <span class="stat-name">DEV [КОД]</span>
+            <div class="stat-bar"><div class="stat-fill cyan" id="stat-CODE"></div></div>
+            <span class="stat-val" id="val-CODE">0</span>
+          </div>
+          <div class="stat-row">
+            <span class="stat-name">INT [УЧЁБА]</span>
+            <div class="stat-bar"><div class="stat-fill purple" id="stat-STUDY"></div></div>
+            <span class="stat-val" id="val-STUDY">0</span>
+          </div>
+          <div class="stat-row">
+            <span class="stat-name">STR [СПОРТ]</span>
+            <div class="stat-bar"><div class="stat-fill pink" id="stat-TRAIN"></div></div>
+            <span class="stat-val" id="val-TRAIN">0</span>
+          </div>
+          <div class="stat-row">
+            <span class="stat-name">VIT [БЫТ]</span>
+            <div class="stat-bar"><div class="stat-fill gold" id="stat-DAILY"></div></div>
+            <span class="stat-val" id="val-DAILY">0</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Форма создания квеста -->
+    <section class="panel creator-panel">
+      <form id="questForm" class="quest-form">
+        <input 
+          type="text" 
+          id="questInput" 
+          class="input-main" 
+          placeholder="Новый квест... (двойной клик по задаче для редактирования)" 
+          required 
+          maxlength="120"
+        />
+        <select id="questCategory" class="select-field" aria-label="Категория">
+          <option value="CODE">DEV [Код]</option>
+          <option value="STUDY">INT [Учёба]</option>
+          <option value="TRAIN">STR [Спорт]</option>
+          <option value="DAILY">VIT [Быт]</option>
+        </select>
+        <select id="questRank" class="select-field" aria-label="Ранг">
+          <option value="E">E-Ранг (+20 XP)</option>
+          <option value="B">B-Ранг (+50 XP)</option>
+          <option value="S">S-Ранг (+100 XP)</option>
+        </select>
+        <label class="daily-toggle" title="Повторяется каждый день">
+          <input type="checkbox" id="isDailyCheck" />
+          <span>DAILY</span>
+        </label>
+        <button type="submit" class="btn-primary">+ ПРИНЯТЬ</button>
+      </form>
+    </section>
+
+    <!-- Панель фильтрации и поиска -->
+    <section class="toolbar">
+      <div class="tabs">
+        <button class="tab active" data-filter="all">Все</button>
+        <button class="tab" data-filter="daily">Ежедневные</button>
+        <button class="tab" data-filter="active">Активные</button>
+        <button class="tab" data-filter="completed">Завершённые</button>
+      </div>
+      <div class="search-box">
+        <input type="text" id="searchInput" placeholder="Поиск квеста..." />
+      </div>
+    </section>
+
+    <!-- Ежедневный таймер -->
+    <div class="daily-banner" id="dailyBanner">
+      <span>⏳ СБРОС ЕЖЕДНЕВНЫХ КВЕСТОВ ЧЕРЕЗ: <strong id="resetTimer">00:00:00</strong></span>
+      <span id="completionStats">ВЫПОЛНЕНО: 0 / 0</span>
+    </div>
+
+    <!-- Список квестов -->
+    <ul class="quest-list" id="questList"></ul>
+  </div>
+
+  <!-- Системное уведомление -->
+  <div class="toast" id="toast"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
